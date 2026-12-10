@@ -11,5 +11,5 @@ Route::get('/user', function (Request $request) {
 
 Route::name('api.')->group(function (): void {
     Route::apiResource('students', StudentController::class);
-    Route::apiResource('courses', CourseController::class);
+    Route::apiResource('courses', CourseController::class)->middleware('auth:sanctum');
 });

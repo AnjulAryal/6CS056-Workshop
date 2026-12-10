@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -10,25 +11,43 @@ class CourseControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_course_web_index_renders_web_links_instead_of_api_urls(): void
+    public function test_unauthenticated_users_cannot_access_course_routes(): void
     {
-        $course = Course::factory()->create(['name' => 'Laravel Basics']);
+        $course = Course::factory()->create();
 
-        $response = $this->get(route('courses.index'));
-
-        $response->assertOk();
-        $response->assertSee($course->name);
-        $response->assertSee(url("/courses/{$course->id}"), false);
-        $response->assertSee(url("/courses/{$course->id}/edit"), false);
-        $response->assertDontSee("/api/courses/{$course->id}", false);
+        $this->get(route('courses.index'))->assertRedirect(route('login'));
+        $this->get(route('courses.create'))->assertRedirect(route('login'));
+        $this->post(route('courses.store'), [])->assertRedirect(route('login'));
+        $this->get(route('courses.show', $course))->assertRedirect(route('login'));
+        $this->get(route('courses.edit', $course))->assertRedirect(route('login'));
+        $this->put(route('courses.update', $course), [])->assertRedirect(route('login'));
+        $this->delete(route('courses.destroy', $course))->assertRedirect(route('login'));
     }
 
-    public function test_course_web_show_and_edit_pages_render_properly(): void
+    public function test_course_web_index_renders_only_owned_courses_and_web_links(): void
     {
-        $course = Course::factory()->create(['name' => 'PHP Deep Dive']);
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $ownedCourse = Course::factory()->for($owner)->create(['name' => 'Owner Course']);
+        $otherCourse = Course::factory()->for($otherUser)->create(['name' => 'Hidden Course']);
 
-        $showResponse = $this->get(route('courses.show', $course));
-        $editResponse = $this->get(route('courses.edit', $course));
+        $response = $this->actingAs($owner)->get(route('courses.index'));
+
+        $response->assertOk();
+        $response->assertSee($ownedCourse->name);
+        $response->assertDontSee($otherCourse->name);
+        $response->assertSee(url("/courses/{$ownedCourse->id}"), false);
+        $response->assertSee(url("/courses/{$ownedCourse->id}/edit"), false);
+        $response->assertDontSee("/api/courses/{$ownedCourse->id}", false);
+    }
+
+    public function test_course_web_show_and_edit_pages_render_for_owner(): void
+    {
+        $owner = User::factory()->create();
+        $course = Course::factory()->for($owner)->create(['name' => 'PHP Deep Dive']);
+
+        $showResponse = $this->actingAs($owner)->get(route('courses.show', $course));
+        $editResponse = $this->actingAs($owner)->get(route('courses.edit', $course));
 
         $showResponse->assertOk();
         $showResponse->assertSee('Course Details');
@@ -42,37 +61,108 @@ class CourseControllerTest extends TestCase
         $editResponse->assertDontSee('/api/courses', false);
     }
 
-    public function test_course_web_crud_redirects_to_web_routes(): void
+    public function test_creating_course_sets_authenticated_user_id_and_ignores_submitted_user_id(): void
     {
-        $payload = [
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+
+        $response = $this->actingAs($owner)->post(route('courses.store'), [
+            'user_id' => $otherUser->id,
             'name' => 'Web Testing 101',
             'description' => 'Learn HTTP feature tests.',
             'duration' => 6,
             'fee' => 299.50,
             'difficulty' => 'Medium',
             'is_active' => 1,
-        ];
-
-        $storeResponse = $this->post(route('courses.store'), $payload);
+        ]);
 
         $course = Course::query()->where('name', 'Web Testing 101')->firstOrFail();
 
-        $storeResponse->assertRedirect(url('/courses'));
+        $response->assertRedirect(url('/courses'));
+        $this->assertSame($owner->id, $course->user_id);
+    }
 
-        $updateResponse = $this->put(route('courses.update', $course), [
-            ...$payload,
-            'name' => 'Web Testing Updated',
+    public function test_owner_can_update_and_delete_own_course(): void
+    {
+        $owner = User::factory()->create();
+        $course = Course::factory()->for($owner)->create(['name' => 'Initial Course']);
+
+        $updateResponse = $this->actingAs($owner)->put(route('courses.update', $course), [
+            'name' => 'Updated Course',
+            'description' => 'Updated description.',
+            'duration' => 8,
+            'fee' => 350.00,
+            'difficulty' => 'Hard',
+            'is_active' => 1,
         ]);
 
         $updateResponse->assertRedirect(url("/courses/{$course->id}"));
         $this->assertDatabaseHas('courses', [
             'id' => $course->id,
-            'name' => 'Web Testing Updated',
+            'name' => 'Updated Course',
         ]);
 
-        $deleteResponse = $this->delete(route('courses.destroy', $course));
+        $deleteResponse = $this->actingAs($owner)->delete(route('courses.destroy', $course));
 
         $deleteResponse->assertRedirect(url('/courses'));
         $this->assertModelMissing($course);
+    }
+
+    public function test_regular_user_cannot_view_edit_update_or_delete_another_users_course(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $course = Course::factory()->for($owner)->create(['name' => 'Protected Course']);
+
+        $this->actingAs($otherUser)->get(route('courses.show', $course))->assertForbidden();
+        $this->actingAs($otherUser)->get(route('courses.edit', $course))->assertForbidden();
+        $this->actingAs($otherUser)->put(route('courses.update', $course), [
+            'name' => 'Tampered',
+            'duration' => 5,
+            'fee' => 100,
+            'difficulty' => 'Easy',
+        ])->assertForbidden();
+        $this->actingAs($otherUser)->delete(route('courses.destroy', $course))->assertForbidden();
+
+        $this->assertDatabaseHas('courses', [
+            'id' => $course->id,
+            'name' => 'Protected Course',
+        ]);
+    }
+
+    public function test_admin_can_list_view_edit_update_and_delete_any_users_course(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $courseA = Course::factory()->for($userA)->create(['name' => 'Course A']);
+        $courseB = Course::factory()->for($userB)->create(['name' => 'Course B']);
+
+        $indexResponse = $this->actingAs($admin)->get(route('courses.index'));
+
+        $indexResponse->assertOk();
+        $indexResponse->assertSee('Course A');
+        $indexResponse->assertSee('Course B');
+
+        $this->actingAs($admin)->get(route('courses.show', $courseA))->assertOk();
+        $this->actingAs($admin)->get(route('courses.edit', $courseA))->assertOk();
+
+        $this->actingAs($admin)->put(route('courses.update', $courseA), [
+            'name' => 'Admin Updated Course A',
+            'description' => 'Updated by admin.',
+            'duration' => 10,
+            'fee' => 500,
+            'difficulty' => 'Hard',
+            'is_active' => 1,
+        ])->assertRedirect(route('courses.show', $courseA));
+
+        $this->assertDatabaseHas('courses', [
+            'id' => $courseA->id,
+            'name' => 'Admin Updated Course A',
+        ]);
+
+        $this->actingAs($admin)->delete(route('courses.destroy', $courseB))
+            ->assertRedirect(route('courses.index'));
+        $this->assertModelMissing($courseB);
     }
 }
