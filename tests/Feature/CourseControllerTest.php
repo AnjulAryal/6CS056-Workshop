@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\User;
+use Database\Seeders\CourseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,6 +17,8 @@ class CourseControllerTest extends TestCase
         $course = Course::factory()->create();
 
         $this->get(route('courses.index'))->assertRedirect(route('login'));
+        $this->get(route('courses.search'))->assertRedirect(route('login'));
+        $this->getJson(route('courses.search'))->assertUnauthorized();
         $this->get(route('courses.create'))->assertRedirect(route('login'));
         $this->post(route('courses.store'), [])->assertRedirect(route('login'));
         $this->get(route('courses.show', $course))->assertRedirect(route('login'));
@@ -24,7 +27,7 @@ class CourseControllerTest extends TestCase
         $this->delete(route('courses.destroy', $course))->assertRedirect(route('login'));
     }
 
-    public function test_course_web_index_renders_only_owned_courses_and_web_links(): void
+    public function test_course_web_index_renders_only_owned_courses_search_input_and_web_links(): void
     {
         $owner = User::factory()->create();
         $otherUser = User::factory()->create();
@@ -34,11 +37,68 @@ class CourseControllerTest extends TestCase
         $response = $this->actingAs($owner)->get(route('courses.index'));
 
         $response->assertOk();
+        $response->assertSee('id="course-search"', false);
+        $response->assertSee('id="course-results"', false);
+        $response->assertSee('js/courses.js', false);
         $response->assertSee($ownedCourse->name);
         $response->assertDontSee($otherCourse->name);
         $response->assertSee(url("/courses/{$ownedCourse->id}"), false);
         $response->assertSee(url("/courses/{$ownedCourse->id}/edit"), false);
         $response->assertDontSee("/api/courses/{$ownedCourse->id}", false);
+    }
+
+    public function test_course_search_returns_only_matching_owned_courses_for_regular_user(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $matchingCourse = Course::factory()->for($owner)->create(['name' => 'Laravel Fundamentals']);
+        Course::factory()->for($owner)->create(['name' => 'React Basics']);
+        Course::factory()->for($otherUser)->create(['name' => 'Laravel Security']);
+
+        $response = $this->actingAs($owner)->getJson(route('courses.search', ['search' => 'Laravel']));
+
+        $response->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $matchingCourse->id)
+            ->assertJsonPath('0.name', 'Laravel Fundamentals');
+    }
+
+    public function test_course_search_returns_empty_array_when_no_courses_match(): void
+    {
+        $owner = User::factory()->create();
+        Course::factory()->for($owner)->create(['name' => 'Laravel Fundamentals']);
+
+        $response = $this->actingAs($owner)->getJson(route('courses.search', ['search' => 'NonExistentCourse']));
+
+        $response->assertOk()
+            ->assertExactJson([]);
+    }
+
+    public function test_clearing_course_search_returns_all_owned_courses(): void
+    {
+        $owner = User::factory()->create();
+        Course::factory()->for($owner)->create(['name' => 'Course One']);
+        Course::factory()->for($owner)->create(['name' => 'Course Two']);
+
+        $response = $this->actingAs($owner)->getJson(route('courses.search', ['search' => '']));
+
+        $response->assertOk()
+            ->assertJsonCount(2);
+    }
+
+    public function test_admin_can_search_all_users_courses(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        Course::factory()->for($userA)->create(['name' => 'Laravel Alpha']);
+        Course::factory()->for($userB)->create(['name' => 'Laravel Beta']);
+        Course::factory()->for($userB)->create(['name' => 'Python Gamma']);
+
+        $response = $this->actingAs($admin)->getJson(route('courses.search', ['search' => 'Laravel']));
+
+        $response->assertOk()
+            ->assertJsonCount(2);
     }
 
     public function test_course_web_show_and_edit_pages_render_for_owner(): void
@@ -164,5 +224,14 @@ class CourseControllerTest extends TestCase
         $this->actingAs($admin)->delete(route('courses.destroy', $courseB))
             ->assertRedirect(route('courses.index'));
         $this->assertModelMissing($courseB);
+    }
+
+    public function test_course_seeder_creates_45_courses(): void
+    {
+        User::factory()->create();
+
+        $this->seed(CourseSeeder::class);
+
+        $this->assertDatabaseCount('courses', 45);
     }
 }

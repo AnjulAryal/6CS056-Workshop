@@ -1,4 +1,6 @@
-* { box-sizing: border-box; }
+* {
+    box-sizing: border-box;
+}
 
 body {
     font-family: Arial, sans-serif;
@@ -18,10 +20,27 @@ body {
     align-items: center;
 }
 
-.navbar a { color: #ffffff; text-decoration: none; margin-left: 20px; }
-.navbar .brand { font-weight: bold; font-size: 18px; margin-left: 0; }
-.navbar a.active { border-bottom: 2px solid #ffffff; }
-.nav-links { display: flex; align-items: center; }
+.navbar a {
+    color: #ffffff;
+    text-decoration: none;
+    margin-left: 20px;
+}
+
+.navbar .brand {
+    font-weight: bold;
+    font-size: 18px;
+    margin-left: 0;
+}
+
+.navbar a.active {
+    border-bottom: 2px solid #ffffff;
+}
+
+.nav-links {
+    display: flex;
+    align-items: center;
+}
+
 .nav-logout-btn {
     background: transparent;
     border: 1px solid #ffffff;
@@ -33,7 +52,13 @@ body {
     padding: 5px 10px;
 }
 
-.container { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px; }
+.container {
+    flex: 1;
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px;
+}
 
 .footer {
     background: #f3f4f6;
@@ -54,24 +79,101 @@ body {
     font-size: 14px;
 }
 
-.alert { padding: 10px 14px; margin-bottom: 16px; border-radius: 4px; }
-.alert-success { background: #e6f4ea; color: #137333; }
+.alert {
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    border-radius: 4px;
+}
 
-table { border-collapse: collapse; width: 100%; margin-top: 16px; }
-th, td { border: 1px solid #cccccc; padding: 8px; text-align: left; }
+.alert-success {
+    background: #e6f4ea;
+    color: #137333;
+}
 
-.form-group { margin-bottom: 16px; }
-.form-group label { display: block; margin-bottom: 4px; }
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: 16px;
+}
+
+th,
+td {
+    border: 1px solid #cccccc;
+    padding: 8px;
+    text-align: left;
+}
+
+.form-group {
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 4px;
+}
 
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group input[type="password"],
+.form-group input[type="search"],
 .form-group input[type="date"],
 .form-group input[type="number"],
 .form-group select,
-.form-group textarea { width: 100%; max-width: 400px; padding: 6px; }
+.form-group textarea {
+    width: 100%;
+    max-width: 400px;
+    padding: 6px;
+}
 
-.form-group.checkbox label { display: inline; }
+.form-group.checkbox label {
+    display: inline;
+}
 
-.error { color: #c5221f; font-size: 14px; margin: 4px 0 0; }
-.inline-form { display: inline; }
+.error {
+    color: #c5221f;
+    font-size: 14px;
+    margin: 4px 0 0;
+}
+
+.inline-form {
+    display: inline;
+}
+
+.alert-error {
+    background: #fce8e6;
+    color: #c5221f;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.btn:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+}
+
+.loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #4b5563;
+}
+
+.loading-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #d1d5db;
+    border-top-color: #2563eb;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
